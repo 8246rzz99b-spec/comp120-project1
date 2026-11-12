@@ -1,0 +1,218 @@
+#include <ctype.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+enum { INPUT_SIZE = 128 };
+
+static void init_board(char board[9])
+{
+    for (int i = 0; i < 9; i++) {
+        board[i] = ' ';
+    }
+}
+
+static void display_board(const char board[9])
+{
+    char c[9];
+
+    // Show a square's number only while the square is empty.
+    for (int i = 0; i < 9; i++) {
+        c[i] = board[i];
+        if (c[i] == ' ') {
+            c[i] = (char)('0' + i);
+        }
+    }
+
+    printf("\n %c | %c | %c\n", c[0], c[1], c[2]);
+    puts("---+---+---");
+    printf(" %c | %c | %c\n", c[3], c[4], c[5]);
+    puts("---+---+---");
+    printf(" %c | %c | %c\n\n", c[6], c[7], c[8]);
+}
+
+static bool is_winner(const char board[9], char player)
+{
+    // Each row lists the three indices of one possible winning line.
+    const int lines[8][3] = {
+        {0, 1, 2}, {3, 4, 5}, {6, 7, 8},
+        {0, 3, 6}, {1, 4, 7}, {2, 5, 8},
+        {0, 4, 8}, {2, 4, 6}
+    };
+
+    for (int i = 0; i < 8; i++) {
+        if (board[lines[i][0]] == player &&
+            board[lines[i][1]] == player &&
+            board[lines[i][2]] == player) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static char other_player(char player)
+{
+    if (player == 'O') {
+        return 'X';
+    }
+    return 'O';
+}
+
+static bool read_line(const char *prompt, char line[INPUT_SIZE])
+{
+    while (true) {
+        printf("%s", prompt);
+        fflush(stdout);
+
+        if (fgets(line, INPUT_SIZE, stdin) == NULL) {
+            return false;
+        }
+        if (strchr(line, '\n') != NULL || feof(stdin)) {
+            return true;
+        }
+
+        // Consume any leftover characters before reading the next answer.
+        int ch = getchar();
+        if (ch == '\n' || ch == EOF) {
+            return true;
+        }
+        while (ch != '\n' && ch != EOF) {
+            ch = getchar();
+        }
+        puts("  Input is too long. Try again.");
+    }
+}
+
+static int get_human_move(const char board[9])
+{
+    char line[INPUT_SIZE];
+
+    while (read_line("Your turn (O). Enter a square number (0-8): ", line)) {
+        char *end;
+        errno = 0;
+        long move = strtol(line, &end, 10);
+        bool valid = end != line && errno != ERANGE;
+
+        // Skip trailing spaces and reject extra text such as "4abc".
+        while (isspace((unsigned char)*end)) {
+            end++;
+        }
+
+        if (!valid || *end != '\0') {
+            puts("  Enter one whole number from 0 to 8.");
+        } else if (move < 0 || move > 8) {
+            puts("  That number is outside 0 to 8.");
+        } else if (board[move] != ' ') {
+            puts("  That square is already taken. Choose an empty one.");
+        } else {
+            return (int)move;
+        }
+    }
+
+    return -1; // Input ended before the player chose a square.
+}
+
+static int get_computer_move(const char board[9])
+{
+    int move;
+
+    // The game only calls this function when an empty square remains.
+    do {
+        move = rand() % 9;
+    } while (board[move] != ' ');
+
+    return move;
+}
+
+static bool take_turn(char board[9], char player)
+{
+    int move;
+
+    if (player == 'O') {
+        move = get_human_move(board);
+        if (move == -1) {
+            return false;
+        }
+    } else {
+        puts("Computer (X) is thinking...");
+        move = get_computer_move(board);
+        printf("Computer (X) chose square %d.\n", move);
+    }
+
+    board[move] = player;
+    return true;
+}
+
+static bool play_game(void)
+{
+    char board[9];
+    char player = 'O';
+
+    init_board(board);
+    display_board(board);
+
+    for (int turn = 0; turn < 9; turn++) {
+        if (!take_turn(board, player)) {
+            return false;
+        }
+
+        display_board(board);
+        if (is_winner(board, player)) {
+            puts(player == 'O' ? "You (O) win!" : "Computer (X) wins!");
+            return true;
+        }
+
+        player = other_player(player);
+    }
+
+    // Nine legal moves with no winner means the board is full.
+    puts("It's a draw!");
+    return true;
+}
+
+static bool play_again(void)
+{
+    char line[INPUT_SIZE];
+
+    while (read_line("Play again? Enter y to play or q to quit: ", line)) {
+        char choice;
+        char extra;
+
+        // A second non-space character makes the response invalid.
+        if (sscanf(line, " %c %c", &choice, &extra) == 1) {
+            if (choice == 'y' || choice == 'Y') {
+                return true;
+            }
+            if (choice == 'q' || choice == 'Q') {
+                return false;
+            }
+        }
+        puts("  Please enter y or q.");
+    }
+
+    return false;
+}
+
+int main(void)
+{
+    srand((unsigned int)time(NULL));
+
+    puts("=====================================");
+    puts("        TIC-TAC-TOE vs COMPUTER");
+    puts("=====================================");
+    puts("You are O and you go first. The computer is X.");
+    puts("On your turn, type the number of an empty square.");
+
+    do {
+        if (!play_game()) {
+            break;
+        }
+    } while (play_again());
+
+    puts("\nGoodbye!");
+    return 0;
+}
